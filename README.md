@@ -9,7 +9,7 @@
 - **Сохранение выделенного текста** в Markdown.
 - **Заметки** — хранение в `chrome.storage.local`, список с кнопками «Скачать»/«Удалить».
 - **PDF с текстовым слоем** → Markdown через pdf.js (HTTP(S) по `fetch`, локальные — drag-and-drop).
-- **PDF-сканы без текста** → OCR через tesseract.js (языки: eng, rus, deu, fra).
+- **PDF-сканы без текста** → OCR через tesseract.js (языки: eng, rus, deu, fra, chi_sim; данные — base64 в `lib/tesseract/lang/*.js`).
 - **Контекстное меню** браузера: «Сохранить страницу как Markdown», «Сохранить выделенное как Markdown».
 - **Предпросмотр Markdown** в попапе с возможностью правки перед сохранением.
 - **Скачивание `.md`** (имя файла: `slug-заголовка-YYYY-MM-DD.md`) и **копирование** в буфер обмена.
@@ -59,11 +59,13 @@
 содержимое страниц, файлы, заметки или иную информацию на серверы. Внешних CDN нет — библиотеки
 (Readability, Turndown, pdf.js, tesseract.js) поставляются локально в `lib/`.
 
+Полная политика конфиденциальности: [Privacy Policy](PRIVACY.md)
+
 ## Ограничения
 
 - **OCR** не гарантирует 100% точность (зависит от качества скана; рукопись/низкий DPI распознаются плохо). OCR выполняется не более чем для **20 страниц** за один раз (`OCR_MAX_PAGES` в `shared/pdf-extract.js`).
 - **PDF, защищённые паролем**, не поддерживаются.
-- **Размер расширения** ~42 МБ — в основном из-за локального tesseract.js (ядро + языковые данные `eng, rus, deu, fra`).
+- **Размер расширения** ~49 МБ — в основном из-за локального tesseract.js (ядро + языковые данные `eng, rus, deu, fra, chi_sim`, хранятся как base64 в `lib/tesseract/lang/*.js`, без файлов `.traineddata`).
 - Для локальных PDF (`file:///`) нужно включить **«Allow access to file URLs»** в настройках расширения.
 - PDF больше 50 МБ отклоняются.
 
@@ -81,7 +83,7 @@ md-saver/
 │   ├── turndown.js
 │   ├── turndown-plugin-gfm.js
 │   ├── pdf.js, pdf.worker.js
-│   └── tesseract/    # tesseract.js, worker, core (wasm), lang (traineddata)
+│   └── tesseract/    # tesseract.js, worker, core (wasm), lang (base64 .js)
 ├── content/          # скрипты извлечения/конвертации контента
 │   ├── extract.js
 │   ├── convert-page.js

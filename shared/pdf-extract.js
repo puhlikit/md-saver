@@ -8,28 +8,66 @@
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.js');
 
-const OCR_LANGS = ['eng', 'rus', 'deu', 'fra'];
+const OCR_LANGS = ['eng', 'rus', 'deu', 'fra', 'chi_sim'];
 const OCR_MIN_TEXT = 20;   // символов текстового слоя; меньше → считаем «скан»
 const OCR_MAX_PAGES = 20;  // лимит страниц OCR (настраиваемый)
 const OCR_SCALE = 2;       // масштаб рендера страницы для OCR
+const OCR_LANG_DIR = 'lib/tesseract/lang/';  // языковые данные — base64 в *.js (без .traineddata)
 
 let _ocrWorker = null;
+let _langBytesCache = null;
 
 function _ocrOptions() {
   const base = chrome.runtime.getURL('lib/tesseract/');
   return {
     workerPath: base + 'worker.min.js',
     corePath: base + 'core',      // ПАПКА: tesseract-core*.wasm.js (+ .wasm)
-    langPath: base + 'lang',      // ПАПКА: <lang>.traineddata (без '/' в конце)
-    gzip: false,                  // файлы .traineddata (не .gz)
     workerBlobURL: false,         // прямой Worker(chrome-extension://…), без blob (CSP)
     logger: function () {}
   };
+  // langPath/gzip не нужны: языковые данные передаются напрямую через { code, data }
+}
+
+function _base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function _loadScript(src) {
+  return new Promise(function (resolve, reject) {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = function () { resolve(); };
+    s.onerror = function () { reject(new Error('Не удалось загрузить ' + src)); };
+    document.head.appendChild(s);
+  });
+}
+
+async function _ensureLangBytes() {
+  if (_langBytesCache) return _langBytesCache;
+
+  for (const l of OCR_LANGS) {
+    if (!self.__MD_SAVER_LANG__ || !self.__MD_SAVER_LANG__[l]) {
+      await _loadScript(chrome.runtime.getURL(OCR_LANG_DIR + l + '.js'));
+    }
+  }
+
+  const bytes = {};
+  for (const l of OCR_LANGS) bytes[l] = _base64ToBytes(self.__MD_SAVER_LANG__[l]);
+  for (const l of OCR_LANGS) delete self.__MD_SAVER_LANG__[l]; // освобождаем base64-строки
+  _langBytesCache = bytes;
+  return bytes;
 }
 
 async function _getOcrWorker() {
   if (_ocrWorker) return _ocrWorker;
-  _ocrWorker = await Tesseract.createWorker(OCR_LANGS, 1, _ocrOptions());
+  const bytes = await _ensureLangBytes();
+  const langs = OCR_LANGS.map(function (code) {
+    return { code: code, data: bytes[code] };
+  });
+  _ocrWorker = await Tesseract.createWorker(langs, 1, _ocrOptions());
   return _ocrWorker;
 }
 
