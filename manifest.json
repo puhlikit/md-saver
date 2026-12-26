@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MD Saver",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Сохранение страниц, выделенного текста, заметок и PDF (включая сканы через OCR) в Markdown.",
   "permissions": ["activeTab", "scripting", "storage", "downloads", "contextMenus"],
   "host_permissions": ["*://*/*", "file:///*"],
