@@ -9,65 +9,30 @@
 pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.js');
 
 const OCR_LANGS = ['eng', 'rus', 'deu', 'fra', 'chi_sim'];
+const OCR_ENABLED = true;  // false в ветке opera-store (OCR отключён)
 const OCR_MIN_TEXT = 20;   // символов текстового слоя; меньше → считаем «скан»
 const OCR_MAX_PAGES = 20;  // лимит страниц OCR (настраиваемый)
 const OCR_SCALE = 2;       // масштаб рендера страницы для OCR
-const OCR_LANG_DIR = 'lib/tesseract/lang/';  // языковые данные — base64 в *.js (без .traineddata)
 
 let _ocrWorker = null;
-let _langBytesCache = null;
 
 function _ocrOptions() {
   const base = chrome.runtime.getURL('lib/tesseract/');
   return {
     workerPath: base + 'worker.min.js',
     corePath: base + 'core',      // ПАПКА: tesseract-core*.wasm.js (+ .wasm)
+    langPath: base + 'lang',      // ПАПКА: <lang>.traineddata (без '/' в конце)
+    gzip: false,                  // файлы .traineddata (не .gz)
     workerBlobURL: false,         // прямой Worker(chrome-extension://…), без blob (CSP)
     logger: function () {}
   };
-  // langPath/gzip не нужны: языковые данные передаются напрямую через { code, data }
-}
-
-function _base64ToBytes(b64) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-function _loadScript(src) {
-  return new Promise(function (resolve, reject) {
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = function () { resolve(); };
-    s.onerror = function () { reject(new Error('Не удалось загрузить ' + src)); };
-    document.head.appendChild(s);
-  });
-}
-
-async function _ensureLangBytes() {
-  if (_langBytesCache) return _langBytesCache;
-
-  for (const l of OCR_LANGS) {
-    if (!self.__MD_SAVER_LANG__ || !self.__MD_SAVER_LANG__[l]) {
-      await _loadScript(chrome.runtime.getURL(OCR_LANG_DIR + l + '.js'));
-    }
-  }
-
-  const bytes = {};
-  for (const l of OCR_LANGS) bytes[l] = _base64ToBytes(self.__MD_SAVER_LANG__[l]);
-  for (const l of OCR_LANGS) delete self.__MD_SAVER_LANG__[l]; // освобождаем base64-строки
-  _langBytesCache = bytes;
-  return bytes;
 }
 
 async function _getOcrWorker() {
   if (_ocrWorker) return _ocrWorker;
-  const bytes = await _ensureLangBytes();
-  const langs = OCR_LANGS.map(function (code) {
-    return { code: code, data: bytes[code] };
-  });
-  _ocrWorker = await Tesseract.createWorker(langs, 1, _ocrOptions());
+  console.log('[MD Saver] OCR worker: creating (first OCR)');
+  _ocrWorker = await Tesseract.createWorker(OCR_LANGS, 1, _ocrOptions());
+  console.log('[MD Saver] OCR worker: created');
   return _ocrWorker;
 }
 
@@ -93,39 +58,69 @@ async function extractPdfToMarkdown(arrayBuffer, opts) {
   const onProgress = opts.onProgress || function () {};
   const maxOcrPages = (opts.maxOcrPages != null) ? opts.maxOcrPages : OCR_MAX_PAGES;
 
+  // безопасный вызов прогресса: ошибка UI-колбэка не должна прерывать цикл
+  function progress(msg) {
+    if (!msg) return;
+    try {
+      onProgress(msg);
+    } catch (e) {
+      console.error('[MD Saver] onProgress callback failed:', e);
+    }
+  }
+
   try {
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
     const meta = await pdf.getMetadata();
+    console.log('[MD Saver] pdf loaded: numPages=' + pdf.numPages + ' maxOcrPages=' + maxOcrPages + ' langs=' + OCR_LANGS.join(','));
 
     const pages = [];
     let usedOcr = false;
     let ocrDone = 0;
 
     for (let n = 1; n <= pdf.numPages; n++) {
-      const page = await pdf.getPage(n);
-      const tc = await page.getTextContent();
-      let text = tc.items.map(function (i) { return i.str; }).join(' ').trim();
+      try {
+        const page = await pdf.getPage(n);
+        const tc = await page.getTextContent();
+        const rawText = tc.items.map(function (i) { return i.str; }).join(' ').trim();
+        const willOcr = OCR_ENABLED && rawText.length < OCR_MIN_TEXT && ocrDone < maxOcrPages;
+        console.log('[MD Saver] page ' + n + '/' + pdf.numPages + ' textLen=' + rawText.length + ' willOcr=' + willOcr);
 
-      if (text.length < OCR_MIN_TEXT && ocrDone < maxOcrPages) {
-        onProgress('Обрабатываю страницу ' + n + ' из ' + pdf.numPages + ' (OCR)…');
-        try {
-          const ocr = (await _ocrPage(page)).trim();
-          ocrDone++;
-          usedOcr = true;
-          if (ocr) text = ocr;
-        } catch (e) { /* OCR страницы не удалась — оставляем пустой */ }
+        let text = rawText;
+
+        if (willOcr) {
+          progress('Обрабатываю страницу ' + n + ' из ' + pdf.numPages + ' (OCR)…');
+          console.log('OCR page', n, 'start');
+          try {
+            const ocr = (await _ocrPage(page)).trim();
+            ocrDone++;
+            usedOcr = true;
+            console.log('OCR page', n, 'done', ocr.length);
+            if (ocr) text = ocr;
+          } catch (e) {
+            console.error('OCR page', n, 'failed', e);
+          }
+        } else {
+          progress('Страница ' + n + ' из ' + pdf.numPages + ' (текст)…');
+        }
+
+        if (text) pages.push(text);
+        console.log('[MD Saver] page ' + n + ' processed: pages=' + pages.length + ' ocrDone=' + ocrDone + (n < pdf.numPages ? ' -> next page' : ' (last page)'));
+      } catch (e) {
+        console.error('[MD Saver] page ' + n + ' error (skipping):', e);
       }
-
-      if (text) pages.push(text);
     }
+
+    console.log('[MD Saver] extractPdfToMarkdown finished: pages=' + pages.length + '/' + pdf.numPages + ' usedOcr=' + usedOcr + ' ocrDone=' + ocrDone);
 
     return {
       title: (meta && meta.info && meta.info.Title) || '',
       markdown: pdfTextToMarkdown(pages.join('\n\n')),
-      usedOcr: usedOcr
+      usedOcr: usedOcr,
+      ocrEnabled: OCR_ENABLED
     };
   } finally {
     if (_ocrWorker) {
+      console.log('[MD Saver] OCR worker: terminating (end of extractPdfToMarkdown)');
       try { await _ocrWorker.terminate(); } catch (e) {}
       _ocrWorker = null;
     }

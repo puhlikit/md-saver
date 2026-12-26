@@ -127,7 +127,10 @@ async function handlePdfBuffer(buf, opts) {
   let parsed;
   try {
     parsed = await extractPdfToMarkdown(buf, {
-      onProgress: function (m) { showMessage(m); }
+      onProgress: function (m) {
+        if (m) showMessage(m);
+        console.log('[MD Saver] progress:', m);
+      }
     });
   } catch (e) {
     if (isPdfPasswordError(e)) { showMessage('PDF защищён паролем — не поддерживается', 'error'); return; }
@@ -135,7 +138,9 @@ async function handlePdfBuffer(buf, opts) {
     return;
   }
   if (!parsed.markdown || !parsed.markdown.trim()) {
-    showMessage(parsed.usedOcr ? 'Не удалось распознать текст (OCR)' : 'В PDF нет текстового слоя (скан без OCR)', 'error');
+    if (!parsed.ocrEnabled) showMessage('OCR недоступен в этой версии', 'error');
+    else if (parsed.usedOcr) showMessage('Не удалось распознать текст (OCR)', 'error');
+    else showMessage('В PDF нет текстового слоя (скан без OCR)', 'error');
     return;
   }
   const finalTitle = parsed.title || opts.fallbackTitle || 'Untitled';
