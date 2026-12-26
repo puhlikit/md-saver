@@ -9,7 +9,7 @@
 pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/pdf.worker.js');
 
 const OCR_LANGS = ['eng', 'rus', 'deu', 'fra', 'chi_sim'];
-const OCR_ENABLED = true;  // false в ветке opera-store (OCR отключён)
+const OCR_ENABLED = false;  // OCR отключён в версии для Opera Store
 const OCR_MIN_TEXT = 20;   // символов текстового слоя; меньше → считаем «скан»
 const OCR_MAX_PAGES = 20;  // лимит страниц OCR (настраиваемый)
 const OCR_SCALE = 2;       // масштаб рендера страницы для OCR

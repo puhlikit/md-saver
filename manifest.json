@@ -5,9 +5,6 @@
   "description": "Сохранение страниц, выделенного текста, заметок и PDF (включая сканы через OCR) в Markdown.",
   "permissions": ["activeTab", "scripting", "storage", "downloads", "contextMenus"],
   "host_permissions": ["*://*/*", "file:///*"],
-  "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
-  },
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "MD Saver",
