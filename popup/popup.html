@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MD Saver</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <h1>MD Saver</h1>
+    <span class="header-note">в Markdown</span>
+  </header>
+
+  <div class="actions">
+    <button id="btn-page" type="button">Сохранить страницу</button>
+    <button id="btn-selection" type="button">Сохранить выделенное</button>
+    <button id="btn-note" type="button">Сохранить как заметку</button>
+  </div>
+
+  <div id="message" class="message" role="status" aria-live="polite"></div>
+
+  <div id="dropzone" class="dropzone">Перетащите PDF сюда (локальный или сохранённый)</div>
+
+  <label class="field">
+    <span class="field-label">Заголовок</span>
+    <input id="title" type="text" placeholder="Заголовок документа" autocomplete="off">
+  </label>
+
+  <label class="field">
+    <span class="field-label">Предпросмотр Markdown (можно править)</span>
+    <textarea id="preview" spellcheck="false" placeholder="Здесь появится Markdown после извлечения страницы или выделения. Можно писать заметку вручную."></textarea>
+  </label>
+
+  <div class="row">
+    <button id="btn-download" type="button" class="primary">Скачать .md</button>
+    <button id="btn-copy" type="button">Копировать</button>
+  </div>
+
+  <section class="notes">
+    <h2>Мои заметки</h2>
+    <ul id="notes-list" class="notes-list"></ul>
+  </section>
+
+  <script src="../lib/turndown.js"></script>
+  <script src="../lib/turndown-plugin-gfm.js"></script>
+  <script src="../shared/utils.js"></script>
+  <script src="../lib/pdf.js"></script>
+  <script src="../lib/tesseract/tesseract.min.js"></script>
+  <script src="../shared/pdf-extract.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
